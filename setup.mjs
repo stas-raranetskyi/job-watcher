@@ -8,8 +8,8 @@
  *    for you to press Start in the bot.
  * 2. Stops the old Mac bot (launch agent local.job-watcher.bot) if it is installed, so the two do not
  *    both send the same postings.
- * 3. Uploads the local seen.json to the `state` branch if there is none yet, so the first cloud run
- *    does not send every current posting as new.
+ * 3. Uploads the local seen.json to refs/job-watcher/state if nothing is saved there yet, so the first
+ *    cloud run does not send every current posting as new.
  * 4. Saves TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID as repository secrets and says hello in Telegram.
  */
 import { execFileSync } from 'node:child_process';
@@ -25,6 +25,7 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const ENV_FILE = path.join(DIR, '.env');
 const OLD_AGENT_LABEL = 'local.job-watcher.bot';
 const OLD_AGENT_FILE = path.join(os.homedir(), 'Library', 'LaunchAgents', `${OLD_AGENT_LABEL}.plist`);
+const STATE_REF = 'refs/job-watcher/state'; // not a branch: GitHub does not list it or offer a pull request
 
 const run = (command, args, options = {}) =>
   execFileSync(command, args, { cwd: DIR, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], ...options }).trim();
@@ -97,7 +98,7 @@ function stopOldMacBot() {
 
 async function uploadStateIfMissing(remote) {
   const seen = path.join(DIR, 'seen.json');
-  if (run('git', ['ls-remote', '--heads', 'origin', 'state'])) return 'вже є';
+  if (run('git', ['ls-remote', 'origin', STATE_REF])) return 'вже є';
   if (!existsSync(seen)) return 'немає локального seen.json, перший запуск у хмарі надішле всі поточні вакансії';
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'job-state-'));
   try {
@@ -106,7 +107,7 @@ async function uploadStateIfMissing(remote) {
     git('init', '-q', '-b', 'state');
     git('add', 'seen.json');
     git('commit', '-qm', 'Job state from the Mac');
-    git('push', '-q', remote, 'state');
+    git('push', '-q', remote, `HEAD:${STATE_REF}`);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -125,7 +126,7 @@ try {
   console.log(`Бот: @${me.username}`);
 
   if (stopOldMacBot()) console.log('Бота на Mac зупинено й прибрано з автозапуску.');
-  console.log(`Памʼять вакансій у гілці state: ${await uploadStateIfMissing(remote)}.`);
+  console.log(`Памʼять вакансій (${STATE_REF}): ${await uploadStateIfMissing(remote)}.`);
 
   run('gh', ['secret', 'set', 'TELEGRAM_BOT_TOKEN', '--repo', repo], { input: env.TELEGRAM_BOT_TOKEN });
   run('gh', ['secret', 'set', 'TELEGRAM_CHAT_ID', '--repo', repo], { input: env.TELEGRAM_CHAT_ID });

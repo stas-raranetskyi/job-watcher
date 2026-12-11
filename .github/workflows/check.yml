@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write # push the `state` branch
+  contents: write # push the state ref
 
 jobs:
   check:
@@ -32,14 +32,15 @@ jobs:
         with:
           node-version: 22
 
-      # seen.json (postings already sent) and notify.json live on the `state` branch, one commit, force-pushed.
+      # seen.json (postings already sent) and notify.json live in one commit at refs/job-watcher/state,
+      # force-pushed every run. It is not a branch, so GitHub neither lists it nor offers a pull request.
       - name: Restore remembered postings
         run: |
-          if git fetch --quiet --depth=1 origin state; then
+          if git fetch --quiet --depth=1 origin refs/job-watcher/state; then
             git show FETCH_HEAD:seen.json > seen.json
             git show FETCH_HEAD:notify.json > notify.json 2>/dev/null || rm -f notify.json
           else
-            echo "No state branch yet: the first run sends every current posting."
+            echo "No saved state yet: the first run sends every current posting."
           fi
 
       - name: Check and notify
@@ -57,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           [ -f seen.json ] || { echo "Nothing to save."; exit 0; }
-          if git fetch --quiet --depth=1 origin state 2>/dev/null \
+          if git fetch --quiet --depth=1 origin refs/job-watcher/state 2>/dev/null \
             && git show FETCH_HEAD:seen.json | cmp -s - seen.json \
             && { [ ! -f notify.json ] || git show FETCH_HEAD:notify.json 2>/dev/null | cmp -s - notify.json; }; then
             echo "Unchanged."
@@ -71,5 +72,5 @@ jobs:
           git add .
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit --quiet -m "Job state $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push --quiet --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" state
+          git push --quiet --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/job-watcher/state
           echo "Saved."

@@ -29,7 +29,9 @@
 | `worker/` | приймач Telegram на Cloudflare Workers: кнопка й команди запускають workflow і змінюють `settings.json` |
 | `jobs.mjs` | те саме в терміналі: `node jobs.mjs`, `--all`, `--dry-run` |
 
-Уже надіслані вакансії зберігаються в гілці `state`: workflow щоразу перезаписує її одним комітом.
+Уже надіслані вакансії зберігаються в службовому посиланні git `refs/job-watcher/state` (не гілка, тому GitHub
+його не показує і не пропонує з нього PR): workflow щоразу перезаписує його одним комітом.
+Подивитися: `git fetch origin refs/job-watcher/state && git show FETCH_HEAD:seen.json`.
 Термінальний `jobs.mjs` має власну пам'ять (`seen.json` поруч) і на Telegram не впливає.
 
 ## Налаштування з нуля
