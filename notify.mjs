@@ -9,7 +9,7 @@
  * recovers. A manual run always checks, always answers and shows every problem. Postings are remembered only after Telegram accepted the messages.
  *
  * Env: TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (repository secrets); MANUAL=true for a manual run;
- * SHOW_ALL=true to send every current posting; WORKFLOW_URL for the "check now" button.
+ * SHOW_ALL=true to send every current posting.
  * Without the Telegram secrets it prints the result and remembers nothing.
  */
 import { readFile, writeFile } from 'node:fs/promises';
@@ -85,7 +85,8 @@ async function main() {
     const call = telegramApi(token);
     const warnings = manual || hasNews ? result.warnings : lasting.map((w) => `${w} (${REPORT_AFTER_RUNS} перевірки поспіль)`);
     const messages = resultMessages({ ...result, warnings }, { showAll });
-    const button = process.env.WORKFLOW_URL ? { text: '🔄 Перевірити зараз', url: process.env.WORKFLOW_URL } : undefined;
+    // Pressed in Telegram, it goes to the Cloudflare Worker (worker/), which starts a manual run.
+    const button = { text: '🔄 Перевірити зараз', callback_data: 'check' };
     try {
       await sendMessages(call, chatId, messages, button);
     } catch (error) {

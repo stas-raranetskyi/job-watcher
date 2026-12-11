@@ -131,18 +131,11 @@ try {
   run('gh', ['secret', 'set', 'TELEGRAM_CHAT_ID', '--repo', repo], { input: env.TELEGRAM_CHAT_ID });
   console.log('Токен і чат збережено в секретах репозиторію.');
 
-  const workflowUrl = `https://github.com/${repo}/actions/workflows/check.yml`;
   await call('sendMessage', {
     chat_id: env.TELEGRAM_CHAT_ID,
-    text: [
-      '✅ Тепер я працюю в GitHub Actions, Mac більше не потрібен.',
-      '',
-      'Нові вакансії надсилатиму сам за розкладом із settings.json.',
-      'Перевірити вручну: кнопка нижче → Run workflow (у застосунку GitHub або в браузері).',
-    ].join('\n'),
-    reply_markup: { inline_keyboard: [[{ text: '🔄 Перевірити зараз', url: workflowUrl }]] },
+    text: '✅ Тепер я працюю в GitHub Actions, Mac більше не потрібен. Нові вакансії надсилатиму сам за розкладом із settings.json.',
   });
-  console.log(`Готово. Ручний запуск: ${workflowUrl}`);
+  console.log('Готово. Щоб кнопка й команди працювали в Telegram: node worker/connect.mjs');
 } finally {
   rl.close();
 }

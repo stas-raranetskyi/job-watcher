@@ -1,0 +1,8 @@
+# Cloudflare Worker that receives Telegram updates for the bot (see index.js and connect.mjs).
+name = "job-watcher-bot"
+main = "index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+GITHUB_REPO = "stas-raranetskyi/job-watcher"
