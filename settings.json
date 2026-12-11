@@ -1,0 +1,8 @@
+{
+  "schedule": {
+    "enabled": true,
+    "from": 9,
+    "to": 20,
+    "everyMinutes": 60
+  }
+}

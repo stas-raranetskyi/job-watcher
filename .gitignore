@@ -1,0 +1,6 @@
+.env
+seen.json
+seen.json.tmp
+notify.json
+found.md
+.DS_Store
