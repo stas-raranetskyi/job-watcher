@@ -127,7 +127,12 @@ await telegram(env.TELEGRAM_BOT_TOKEN, 'setWebhook', {
   allowed_updates: ['message', 'callback_query'],
   drop_pending_updates: true,
 });
-await telegram(env.TELEGRAM_BOT_TOKEN, 'setMyCommands', { commands: COMMANDS });
+// The command menu shows only in your chat; anyone else who opens the bot sees no menu.
+await telegram(env.TELEGRAM_BOT_TOKEN, 'deleteMyCommands', {});
+await telegram(env.TELEGRAM_BOT_TOKEN, 'setMyCommands', {
+  commands: COMMANDS,
+  scope: { type: 'chat', chat_id: Number(env.TELEGRAM_CHAT_ID) },
+});
 await telegram(env.TELEGRAM_BOT_TOKEN, 'sendMessage', {
   chat_id: env.TELEGRAM_CHAT_ID,
   text: '✅ Тепер кнопка й команди працюють прямо тут: /check, /all, /schedule, /help.',
