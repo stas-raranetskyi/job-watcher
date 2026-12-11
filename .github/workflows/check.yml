@@ -1,0 +1,76 @@
+name: Check jobs
+
+on:
+  schedule:
+    # Every hour; notify.mjs checks only inside the hours from settings.json (in its timezone).
+    # GitHub may start scheduled runs some minutes late.
+    - cron: '5 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'new: лише нові вакансії, all: усі поточні'
+        type: choice
+        options: [new, all]
+        default: new
+
+# One run at a time: both read and write the remembered postings.
+concurrency:
+  group: check-jobs
+  cancel-in-progress: false
+
+permissions:
+  contents: write # push the `state` branch
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # seen.json (postings already sent) and notify.json live on the `state` branch, one commit, force-pushed.
+      - name: Restore remembered postings
+        run: |
+          if git fetch --quiet --depth=1 origin state; then
+            git show FETCH_HEAD:seen.json > seen.json
+            git show FETCH_HEAD:notify.json > notify.json 2>/dev/null || rm -f notify.json
+          else
+            echo "No state branch yet: the first run sends every current posting."
+          fi
+
+      - name: Check and notify
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          SHOW_ALL: ${{ inputs.mode == 'all' }}
+          WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/check.yml
+        run: node notify.mjs
+
+      - name: Save remembered postings
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [ -f seen.json ] || { echo "Nothing to save."; exit 0; }
+          if git fetch --quiet --depth=1 origin state 2>/dev/null \
+            && git show FETCH_HEAD:seen.json | cmp -s - seen.json \
+            && { [ ! -f notify.json ] || git show FETCH_HEAD:notify.json 2>/dev/null | cmp -s - notify.json; }; then
+            echo "Unchanged."
+            exit 0
+          fi
+          tmp=$(mktemp -d)
+          cp seen.json "$tmp/"
+          [ -f notify.json ] && cp notify.json "$tmp/"
+          cd "$tmp"
+          git init --quiet -b state
+          git add .
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet -m "Job state $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --quiet --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" state
+          echo "Saved."

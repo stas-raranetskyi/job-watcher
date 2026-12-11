@@ -217,10 +217,11 @@ export const describe = (job) => [job.company, job.location, formatDate(job)].fi
  *
  * Returns `groups` (one per search) with the postings to show: only new ones, or all of them on the
  * first run or with `showAll` (new ones then have `isNew`). Unless `dryRun`, remembers everything
- * found and appends the new postings to found.md. `progress(label, text)` reports what a search is
- * waiting for; `text` null means that search is done.
+ * found and appends the new postings to found.md: right away, or with `saveLater` only when the
+ * caller runs `result.save()`. `progress(label, text)` reports what a search is waiting for; `text`
+ * null means that search is done.
  */
-export async function checkJobs({ showAll = false, dryRun = false, progress = () => {} } = {}) {
+export async function checkJobs({ showAll = false, dryRun = false, saveLater = false, progress = () => {} } = {}) {
   const searches = (await readFile(SEARCHES_FILE, 'utf8'))
     .split('\n')
     .map((line) => line.trim())
@@ -284,7 +285,7 @@ export async function checkJobs({ showAll = false, dryRun = false, progress = ()
     .filter((group) => group.jobs.length);
 
   let historySaved = false;
-  if (!dryRun) {
+  async function save() {
     const now = startedAt.toISOString();
     for (const task of tasks) for (const job of task.jobs) state.seen[job.id] = now;
     const cutoff = startedAt.getTime() - FORGET_AFTER_DAYS * 86_400_000;
@@ -305,8 +306,11 @@ export async function checkJobs({ showAll = false, dryRun = false, progress = ()
       historySaved = true;
     }
   }
+  if (!dryRun && !saveLater) await save();
 
   return {
+    /** With `saveLater`: call after the postings were delivered, so a failed delivery repeats next run. */
+    save,
     firstRun,
     previousRun,
     found: tasks.reduce((sum, task) => sum + task.jobs.length, 0),
@@ -318,6 +322,8 @@ export async function checkJobs({ showAll = false, dryRun = false, progress = ()
             .filter((group) => group.jobs.length)
         : freshGroups,
     warnings: tasks.flatMap((task) => task.warnings.map((message) => `${task.label}: ${message}`)),
-    historySaved,
+    get historySaved() {
+      return historySaved;
+    },
   };
 }

@@ -6,7 +6,8 @@
  *   node jobs.mjs --all      everything the searches return right now (new ones marked)
  *   node jobs.mjs --dry-run  do not remember anything (seen.json and found.md stay as they are)
  *
- * The Telegram bot (bot.mjs) shares seen.json: postings shown here are not sent there again.
+ * Local runs keep their own seen.json; the Telegram bot in GitHub Actions remembers its postings on the
+ * `state` branch, so the two do not affect each other.
  */
 import { HISTORY_FILE, checkJobs, describe, timeFormat } from './core.mjs';
 
