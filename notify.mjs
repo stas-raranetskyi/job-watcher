@@ -4,8 +4,9 @@
  * to Telegram.
  *
  * Scheduled runs (hourly) check only between `from`:00 and `to`:59 in settings.json's timezone and
- * stay silent when nothing is new; a problem is reported once, not every hour. A manual run always
- * checks and always answers. Postings are remembered only after Telegram accepted the messages.
+ * stay silent when nothing is new. A site problem is reported once, after it repeated in
+ * REPORT_AFTER_RUNS checks in a row: LinkedIn often answers 429 to GitHub's servers once and then
+ * recovers. A manual run always checks, always answers and shows every problem. Postings are remembered only after Telegram accepted the messages.
  *
  * Env: TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (repository secrets); MANUAL=true for a manual run;
  * SHOW_ALL=true to send every current posting; WORKFLOW_URL for the "check now" button.
@@ -16,7 +17,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const NOTIFY_STATE_FILE = path.join(DIR, 'notify.json'); // what was reported last time; kept next to seen.json
+const NOTIFY_STATE_FILE = path.join(DIR, 'notify.json'); // how many checks in a row each problem lasts
+const REPORT_AFTER_RUNS = 3;
 
 export function settingsProblem({ enabled, timezone, from, to }) {
   if (typeof enabled !== 'boolean') return '"enabled" має бути true або false';
@@ -73,13 +75,16 @@ async function main() {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  const warnings = result.warnings.join('\n');
-  const warningsChanged = warnings !== (notifyState.lastWarnings ?? '');
+  const streaks = Object.fromEntries(
+    result.warnings.map((warning) => [warning, (notifyState.streaks?.[warning] ?? 0) + 1])
+  );
+  const lasting = result.warnings.filter((warning) => streaks[warning] === REPORT_AFTER_RUNS);
   const hasNews = result.groups.length > 0;
 
-  if (manual || hasNews || (warnings && warningsChanged)) {
+  if (manual || hasNews || lasting.length) {
     const call = telegramApi(token);
-    const messages = resultMessages(result, { showAll, withWarnings: manual || hasNews || warningsChanged });
+    const warnings = manual || hasNews ? result.warnings : lasting.map((w) => `${w} (${REPORT_AFTER_RUNS} перевірки поспіль)`);
+    const messages = resultMessages({ ...result, warnings }, { showAll });
     const button = process.env.WORKFLOW_URL ? { text: '🔄 Перевірити зараз', url: process.env.WORKFLOW_URL } : undefined;
     try {
       await sendMessages(call, chatId, messages, button);
@@ -89,7 +94,7 @@ async function main() {
     console.log(`Надіслано повідомлень: ${messages.length}.`);
   }
   await result.save();
-  await writeFile(NOTIFY_STATE_FILE, `${JSON.stringify({ lastWarnings: warnings }, null, 1)}\n`);
+  await writeFile(NOTIFY_STATE_FILE, `${JSON.stringify({ streaks }, null, 1)}\n`);
 }
 
 const isEntryPoint = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
