@@ -135,7 +135,7 @@ const SITES = [
     name: 'LinkedIn',
     host: /(^|\.)linkedin\.com$/,
     label: (url) => url.searchParams.get('keywords') ?? '',
-    async fetch(url, { seenBefore, firstRun, showAll, warn, progress }) {
+    async fetch(url, { warn, progress }) {
       const api = new URL('https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search');
       for (const [key, value] of url.searchParams) {
         if (!['origin', 'refresh', 'currentJobId', 'start'].includes(key)) api.searchParams.append(key, value);
@@ -155,9 +155,9 @@ const SITES = [
         }
         const cards = linkedInCards(html);
         if (!cards.length) break;
+        // Every run reads all pages: LinkedIn returns a different selection on each request, even on
+        // page 1, so stopping at the first page with nothing new missed new postings further down.
         jobs.push(...cards);
-        // Results are newest first: a page with nothing new means the rest is old too.
-        if (!firstRun && !showAll && cards.every((job) => seenBefore(job.id))) break;
       }
       return jobs;
     },
@@ -254,9 +254,6 @@ export async function checkJobs({ showAll = false, dryRun = false, saveLater = f
         report('завантажую');
         try {
           task.jobs = await task.site.fetch(task.url, {
-            seenBefore,
-            firstRun,
-            showAll,
             warn: (message) => task.warnings.push(message),
             progress: report,
           });
