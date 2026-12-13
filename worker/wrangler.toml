@@ -6,3 +6,7 @@ workers_dev = true
 
 [vars]
 GITHUB_REPO = "stas-raranetskyi/job-watcher"
+
+# Hourly at :05 UTC; runSchedule() checks the hours and timezone from settings.json.
+[triggers]
+crons = ["5 * * * *"]

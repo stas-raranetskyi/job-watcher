@@ -5,6 +5,10 @@
  * itself sends the postings), and reads or changes settings.json for /schedule. Answers only the
  * owner's chat; requests without Telegram's secret header are refused.
  *
+ * Its hourly cron (wrangler.toml) starts the scheduled check: inside the hours from settings.json it
+ * runs the workflow with trigger=schedule, which stays silent when nothing is new. GitHub's own cron
+ * fired 2 times in 2 days, so the schedule lives here.
+ *
  * Secrets (wrangler secret put): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, WEBHOOK_SECRET, GITHUB_TOKEN
  * (fine-grained, this repository only: Actions and Contents read and write).
  * Var (wrangler.toml): GITHUB_REPO, e.g. "owner/job-watcher".
@@ -72,9 +76,12 @@ async function github(env, method, path, body) {
 }
 
 /** Starts the workflow; returns an error text or null. */
-async function startCheck(env, mode) {
+async function startCheck(env, mode, trigger = 'manual') {
   try {
-    await github(env, 'POST', `/actions/workflows/${WORKFLOW}/dispatches`, { ref: BRANCH, inputs: { mode } });
+    await github(env, 'POST', `/actions/workflows/${WORKFLOW}/dispatches`, {
+      ref: BRANCH,
+      inputs: { mode, trigger },
+    });
     return null;
   } catch (error) {
     return error.message;
@@ -118,6 +125,7 @@ async function scheduleCommand(env, argument) {
 
   const problem = settingsProblem(next);
   if (problem) return `Не змінено: ${esc(problem)}.`;
+  if (JSON.stringify(next) === JSON.stringify(settings)) return `Так і є. ${esc(describeSettings(next))}`;
   await github(env, 'PUT', '/contents/settings.json', {
     message: `Change the schedule from Telegram: ${argument}`,
     content: toBase64(`${JSON.stringify(next, null, 2)}\n`),
@@ -165,7 +173,36 @@ async function handleUpdate(update, env) {
   }
 }
 
+const localHour = (timezone, date = new Date()) =>
+  Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: 'numeric', hourCycle: 'h23' }).format(date));
+
+/** Hourly: starts a scheduled check if settings.json says this hour is inside the window. */
+async function runSchedule(env) {
+  const file = await github(env, 'GET', `/contents/settings.json?ref=${BRANCH}`);
+  const settings = JSON.parse(fromBase64(file.content));
+  const hour = localHour(settings.timezone);
+  if (!settings.enabled || hour < settings.from || hour > settings.to) {
+    console.log(`schedule: ${hour}:xx ${settings.timezone}, outside ${settings.from}-${settings.to} or off; skipped`);
+    return;
+  }
+  const error = await startCheck(env, 'new', 'schedule');
+  if (error) throw new Error(error);
+  console.log(`schedule: started a check at ${hour}:xx ${settings.timezone}`);
+}
+
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(
+      runSchedule(env).catch(async (error) => {
+        console.error(error);
+        // Tell the owner, but once a day at most, not every hour while it stays broken.
+        if (new Date().getUTCHours() === 9) {
+          await send(env, `❌ Автоперевірка не запустилась: ${esc(error.message)}`).catch(() => {});
+        }
+      })
+    );
+  },
+
   async fetch(request, env) {
     if (request.method !== 'POST') return new Response('job-watcher bot');
     if (request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== env.WEBHOOK_SECRET) {
