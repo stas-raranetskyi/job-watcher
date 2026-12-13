@@ -11,7 +11,7 @@ on:
         options: [new, all]
         default: new
       trigger:
-        description: 'manual: завжди відповідає; schedule: як автоперевірка, мовчить, якщо нового немає'
+        description: 'manual: завжди відповідає; schedule: як автоперевірка (без звуку, якщо нового немає; збої сайтів лише після 3 поспіль)'
         type: choice
         options: [manual, schedule]
         default: manual

@@ -6,8 +6,8 @@
  * owner's chat; requests without Telegram's secret header are refused.
  *
  * Its hourly cron (wrangler.toml) starts the scheduled check: inside the hours from settings.json it
- * runs the workflow with trigger=schedule, which stays silent when nothing is new. GitHub's own cron
- * fired 2 times in 2 days, so the schedule lives here.
+ * runs the workflow with trigger=schedule, which answers without a sound when nothing is new. GitHub's
+ * own cron fired 2 times in 2 days, so the schedule lives here.
  *
  * Secrets (wrangler secret put): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, WEBHOOK_SECRET, GITHUB_TOKEN
  * (fine-grained, this repository only: Actions and Contents read and write).

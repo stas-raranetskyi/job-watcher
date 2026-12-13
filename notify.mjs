@@ -3,10 +3,12 @@
  * One check for GitHub Actions (.github/workflows/check.yml): runs the searches and sends what is new
  * to Telegram.
  *
- * Scheduled runs (hourly) check only between `from`:00 and `to`:59 in settings.json's timezone and
- * stay silent when nothing is new. A site problem is reported once, after it repeated in
- * REPORT_AFTER_RUNS checks in a row: LinkedIn often answers 429 to GitHub's servers once and then
- * recovers. A manual run always checks, always answers and shows every problem. Postings are remembered only after Telegram accepted the messages.
+ * Scheduled runs (hourly) check only between `from`:00 and `to`:59 in settings.json's timezone. Each
+ * one answers; with nothing new the "no new postings" message comes without a sound, so the owner sees
+ * the bot is alive without being disturbed. In scheduled runs a site problem is reported once, after it
+ * repeated in REPORT_AFTER_RUNS checks in a row: LinkedIn often answers 429 to GitHub's servers once and
+ * then recovers. A manual run always checks and shows every problem. Postings are remembered only after
+ * Telegram accepted the messages.
  *
  * Env: TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID (repository secrets); MANUAL=true for a manual run;
  * SHOW_ALL=true to send every current posting.
@@ -81,19 +83,18 @@ async function main() {
   const lasting = result.warnings.filter((warning) => streaks[warning] === REPORT_AFTER_RUNS);
   const hasNews = result.groups.length > 0;
 
-  if (manual || hasNews || lasting.length) {
-    const call = telegramApi(token);
-    const warnings = manual || hasNews ? result.warnings : lasting.map((w) => `${w} (${REPORT_AFTER_RUNS} перевірки поспіль)`);
-    const messages = resultMessages({ ...result, warnings }, { showAll });
-    // Pressed in Telegram, it goes to the Cloudflare Worker (worker/), which starts a manual run.
-    const button = { text: '🔄 Перевірити зараз', callback_data: 'check' };
-    try {
-      await sendMessages(call, chatId, messages, button);
-    } catch (error) {
-      throw new Error(`не вдалося надіслати в Telegram (${error.message}); вакансії прийдуть наступного разу`);
-    }
-    console.log(`Надіслано повідомлень: ${messages.length}.`);
+  const call = telegramApi(token);
+  const warnings = manual || hasNews ? result.warnings : lasting.map((w) => `${w} (${REPORT_AFTER_RUNS} перевірки поспіль)`);
+  const messages = resultMessages({ ...result, warnings }, { showAll });
+  // Pressed in Telegram, it goes to the Cloudflare Worker (worker/), which starts a manual run.
+  const button = { text: '🔄 Перевірити зараз', callback_data: 'check' };
+  const silent = !manual && !hasNews && !lasting.length; // the hourly "nothing new"
+  try {
+    await sendMessages(call, chatId, messages, button, { silent });
+  } catch (error) {
+    throw new Error(`не вдалося надіслати в Telegram (${error.message}); вакансії прийдуть наступного разу`);
   }
+  console.log(`Надіслано повідомлень: ${messages.length}${silent ? ' (без звуку)' : ''}.`);
   await result.save();
   await writeFile(NOTIFY_STATE_FILE, `${JSON.stringify({ streaks }, null, 1)}\n`);
 }

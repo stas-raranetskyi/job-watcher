@@ -19,6 +19,12 @@ export const HISTORY_FILE = path.join(DIR, 'found.md');
 const FORGET_AFTER_DAYS = 90; // an id not returned by any search for this long is dropped from seen.json
 const LINKEDIN_MAX_PAGES = 10;
 const LINKEDIN_PAGE_DELAY_MS = 1500; // LinkedIn answers 429 to fast guest paging
+// LinkedIn's guest API ignores sortBy=DD, so new postings can sit on any page of a week-long search.
+// When the same search was read in full less than NARROW_IF_READ_WITHIN_H ago, ask only for the past
+// day (f_TPR=r86400): one or two pages instead of ten. A longer gap (night, schedule off, a run of 429s)
+// keeps the window from searches.txt once and so catches up.
+const NARROW_WINDOW_S = 86_400;
+const NARROW_IF_READ_WITHIN_H = 20;
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -135,10 +141,16 @@ const SITES = [
     name: 'LinkedIn',
     host: /(^|\.)linkedin\.com$/,
     label: (url) => url.searchParams.get('keywords') ?? '',
-    async fetch(url, { progress }) {
+    async fetch(url, context) {
+      const { progress, lastFullRead } = context;
       const api = new URL('https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search');
       for (const [key, value] of url.searchParams) {
         if (!['origin', 'refresh', 'currentJobId', 'start'].includes(key)) api.searchParams.append(key, value);
+      }
+      const window = Number(/^r(\d+)$/.exec(api.searchParams.get('f_TPR') ?? '')?.[1] ?? Infinity);
+      if (lastFullRead && Date.now() - lastFullRead < NARROW_IF_READ_WITHIN_H * 3_600_000 && window > NARROW_WINDOW_S) {
+        api.searchParams.set('f_TPR', `r${NARROW_WINDOW_S}`);
+        context.narrowed = true;
       }
       const jobs = [];
       for (let page = 0; page < LINKEDIN_MAX_PAGES; page++) {
@@ -153,6 +165,7 @@ const SITES = [
         } catch (error) {
           if (!page) throw error;
           progress(`сторінка ${page + 1}: ${error.message}; беру перші ${jobs.length}`);
+          context.partial = true; // the next check keeps the full window and reads the rest
           break;
         }
         const cards = linkedInCards(html);
@@ -239,7 +252,7 @@ export async function checkJobs({ showAll = false, dryRun = false, saveLater = f
     const url = new URL(raw);
     const site = SITES.find((candidate) => candidate.host.test(url.hostname));
     const label = site ? `${site.name} · ${site.label(url) || url.pathname}` : raw;
-    return { raw, url, site, label, jobs: [], warnings: [] };
+    return { raw, url, site, label, jobs: [], warnings: [], readInFull: false, narrowed: false };
   });
 
   // One site's searches run one after another (rate limits); different sites run in parallel.
@@ -254,12 +267,14 @@ export async function checkJobs({ showAll = false, dryRun = false, saveLater = f
         }
         const report = (text) => progress(task.label, text);
         report('завантажую');
+        const lastFullRead = Date.parse(state.readInFull?.[task.raw] ?? '') || null;
+        const context = { warn: (message) => task.warnings.push(message), progress: report, lastFullRead };
         try {
-          task.jobs = await task.site.fetch(task.url, {
-            warn: (message) => task.warnings.push(message),
-            progress: report,
-          });
-          if (!task.jobs.length) task.warnings.push('0 вакансій; якщо на сайті вони є, то змінилась розмітка');
+          task.jobs = await task.site.fetch(task.url, context);
+          task.readInFull = !context.partial;
+          task.narrowed = Boolean(context.narrowed);
+          if (task.narrowed) report(`читав лише останню добу (повністю ${timeFormat.format(lastFullRead)})`);
+          if (!task.jobs.length && !task.narrowed) task.warnings.push('0 вакансій; якщо на сайті вони є, то змінилась розмітка');
         } catch (error) {
           task.warnings.push(`не вдалося завантажити: ${error.message}`);
         }
@@ -274,7 +289,8 @@ export async function checkJobs({ showAll = false, dryRun = false, saveLater = f
     task.jobs = task.jobs.filter((job) => !taken.has(job.id) && taken.add(job.id));
     for (const job of task.jobs) job.isNew = !firstRun && !seenBefore(job.id);
     const fresh = task.jobs.filter((job) => job.isNew).length;
-    if (!firstRun && fresh >= 10 && fresh === task.jobs.length) {
+    // A one-day window can be all new without anything left out.
+    if (!firstRun && !task.narrowed && fresh >= 10 && fresh === task.jobs.length) {
       task.warnings.push(`нові всі ${fresh}: частина могла не влізти у видачу, гляньте сторінку ${task.raw}`);
     }
   }
@@ -290,6 +306,13 @@ export async function checkJobs({ showAll = false, dryRun = false, saveLater = f
     const cutoff = startedAt.getTime() - FORGET_AFTER_DAYS * 86_400_000;
     for (const [id, lastSeen] of Object.entries(state.seen)) if (Date.parse(lastSeen) < cutoff) delete state.seen[id];
     state.lastRun = now;
+    // When each search was last read without a failed page: the LinkedIn window depends on it.
+    const readInFull = {};
+    for (const task of tasks) {
+      const when = task.readInFull ? now : state.readInFull?.[task.raw];
+      if (when) readInFull[task.raw] = when;
+    }
+    state.readInFull = readInFull;
     await saveState(state);
 
     if (freshGroups.length) {

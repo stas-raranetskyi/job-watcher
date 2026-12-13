@@ -67,8 +67,8 @@ export function resultMessages(result, { showAll = false, withWarnings = true } 
   return messages.filter((message) => message.trim());
 }
 
-/** Sends messages in order; `button` ({ text, url }) goes under the last one. */
-export async function sendMessages(call, chatId, messages, button) {
+/** Sends messages in order; `button` goes under the last one; `silent` sends them without a sound. */
+export async function sendMessages(call, chatId, messages, button, { silent = false } = {}) {
   for (const [index, text] of messages.entries()) {
     const last = index === messages.length - 1;
     const params = {
@@ -76,6 +76,7 @@ export async function sendMessages(call, chatId, messages, button) {
       text,
       parse_mode: 'HTML',
       link_preview_options: { is_disabled: true },
+      ...(silent ? { disable_notification: true } : {}),
       ...(last && button ? { reply_markup: { inline_keyboard: [[button]] } } : {}),
     };
     for (let attempt = 0; ; attempt++) {
