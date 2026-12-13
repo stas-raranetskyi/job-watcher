@@ -27,6 +27,9 @@ const LINKEDIN_PAGE_DELAY_MS = 1500; // LinkedIn answers 429 to fast guest pagin
 const NARROW_WINDOW_S = 86_400;
 const NARROW_IF_READ_WITHIN_H = 20;
 const WIDE_TRIES = 3;
+// LinkedIn's guest search matches loosely ("Senior Product Manager" for "Full stack"): keep only
+// postings whose title names the stack.
+const LINKEDIN_TITLE = /front[\s-]?end|full[\s-]?stack|react|node|javascript|typescript|\bjs\b/i;
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -177,7 +180,11 @@ const SITES = [
         // page 1, so stopping at the first page with nothing new missed new postings further down.
         jobs.push(...cards);
       }
-      return jobs;
+      // Pages are counted (start=) before filtering, so the filter comes last.
+      const matching = jobs.filter((job) => LINKEDIN_TITLE.test(job.title));
+      context.dropped = jobs.length - matching.length;
+      if (context.dropped) progress(`відкинуто за назвою: ${context.dropped} з ${jobs.length}`);
+      return matching;
     },
   },
   {
@@ -279,7 +286,7 @@ export async function checkJobs({ showAll = false, dryRun = false, saveLater = f
           const caughtUp = task.narrowed || !context.partial;
           task.read = { caughtUp, wideTries: caughtUp ? 0 : (lastRead?.wideTries ?? 0) + 1 };
           if (task.narrowed) report('читаю лише останню добу');
-          if (!task.jobs.length && !task.narrowed) task.warnings.push('0 вакансій; якщо на сайті вони є, то змінилась розмітка');
+          if (!task.jobs.length && !task.narrowed && !context.dropped) task.warnings.push('0 вакансій; якщо на сайті вони є, то змінилась розмітка');
         } catch (error) {
           task.warnings.push(`не вдалося завантажити: ${error.message}`);
         }
