@@ -24,9 +24,9 @@ const UA =
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function get(url, progress = () => {}) {
+async function get(url, progress = () => {}, attempts = 4) {
   let lastError;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     if (attempt) {
       const delay = 4000 * 2 ** (attempt - 1);
       progress(`${lastError.message}, повтор через ${delay / 1000} с`);
@@ -135,7 +135,7 @@ const SITES = [
     name: 'LinkedIn',
     host: /(^|\.)linkedin\.com$/,
     label: (url) => url.searchParams.get('keywords') ?? '',
-    async fetch(url, { warn, progress }) {
+    async fetch(url, { progress }) {
       const api = new URL('https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search');
       for (const [key, value] of url.searchParams) {
         if (!['origin', 'refresh', 'currentJobId', 'start'].includes(key)) api.searchParams.append(key, value);
@@ -147,10 +147,12 @@ const SITES = [
         try {
           progress(`сторінка ${page + 1}`);
           if (page) await sleep(LINKEDIN_PAGE_DELAY_MS);
-          html = await get(api.href, progress);
+          // Deeper pages get one retry, not the full backoff: waiting out a 429 there cost minutes of
+          // Actions time per run, and the next hourly check reads those pages again anyway.
+          html = await get(api.href, progress, page ? 2 : 4);
         } catch (error) {
           if (!page) throw error;
-          warn(`сторінка ${page + 1}: ${error.message}, тому взято лише перші ${jobs.length}`);
+          progress(`сторінка ${page + 1}: ${error.message}; беру перші ${jobs.length}`);
           break;
         }
         const cards = linkedInCards(html);
