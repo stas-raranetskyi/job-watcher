@@ -3,7 +3,7 @@
  * One check for GitHub Actions (.github/workflows/check.yml): runs the searches and sends what is new
  * to Telegram.
  *
- * Scheduled runs (hourly) check only between `from`:00 and `to`:59 in settings.json's timezone. Each
+ * Scheduled runs (every half hour) check only between `from`:00 and `to`:59 in settings.json's timezone. Each
  * one answers; with nothing new the "no new postings" message comes without a sound, so the owner sees
  * the bot is alive without being disturbed. In scheduled runs a site problem is reported once, after it
  * repeated in REPORT_AFTER_RUNS checks in a row: LinkedIn often answers 429 to GitHub's servers once and
@@ -88,7 +88,7 @@ async function main() {
   const messages = resultMessages({ ...result, warnings }, { showAll });
   // Pressed in Telegram, it goes to the Cloudflare Worker (worker/), which starts a manual run.
   const button = { text: '🔄 Перевірити зараз', callback_data: 'check' };
-  const silent = !manual && !hasNews && !lasting.length; // the hourly "nothing new"
+  const silent = !manual && !hasNews && !lasting.length; // the half-hourly "nothing new"
   try {
     await sendMessages(call, chatId, messages, button, { silent });
   } catch (error) {

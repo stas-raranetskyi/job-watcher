@@ -1,6 +1,6 @@
 name: Check jobs
 
-# Hourly checks come from the Cloudflare Worker's cron (worker/wrangler.toml), which starts this workflow
+# Half-hourly checks come from the Cloudflare Worker's cron (worker/wrangler.toml), which starts this workflow
 # with trigger=schedule inside the hours from settings.json. GitHub's own `schedule` fired 2 times in 2 days.
 on:
   workflow_dispatch:

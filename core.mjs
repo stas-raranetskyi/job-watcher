@@ -166,7 +166,7 @@ const SITES = [
           progress(`сторінка ${page + 1}`);
           if (page) await sleep(LINKEDIN_PAGE_DELAY_MS);
           // Deeper pages get one retry, not the full backoff: waiting out a 429 there cost minutes of
-          // Actions time per run, and the next hourly check reads those pages again anyway.
+          // Actions time per run, and the next scheduled check reads those pages again anyway.
           html = await get(api.href, progress, page ? 2 : 4);
         } catch (error) {
           if (!page) throw error;

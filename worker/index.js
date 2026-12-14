@@ -5,7 +5,7 @@
  * itself sends the postings), and reads or changes settings.json for /schedule. Answers only the
  * owner's chat; requests without Telegram's secret header are refused.
  *
- * Its hourly cron (wrangler.toml) starts the scheduled check: inside the hours from settings.json it
+ * Its half-hourly cron (wrangler.toml) starts the scheduled check: inside the hours from settings.json it
  * runs the workflow with trigger=schedule, which answers without a sound when nothing is new. GitHub's
  * own cron fired 2 times in 2 days, so the schedule lives here.
  *
@@ -22,7 +22,7 @@ const HELP = [
   '/check — перевірити нові вакансії зараз',
   '/all — усі поточні вакансії',
   '/schedule — розклад автоперевірки',
-  '/schedule 9-20 — перевіряти щогодини з 9:00 до 20:59',
+  '/schedule 9-20 — перевіряти кожні пів години з 9:00 до 20:59',
   '/schedule off, /schedule on — вимкнути чи увімкнути',
   '/schedule tz Europe/Kyiv — часовий пояс',
   '',
@@ -106,7 +106,7 @@ function settingsProblem({ enabled, timezone, from, to }) {
 
 function describeSettings({ enabled, timezone, from, to }) {
   if (!enabled) return 'Автоперевірку вимкнено. Увімкнути: /schedule on';
-  return `Автоперевірка: щогодини з ${from}:00 до ${to}:59 (${timezone}).`;
+  return `Автоперевірка: кожні пів години з ${from}:00 до ${to}:59 (${timezone}).`;
 }
 
 async function scheduleCommand(env, argument) {
@@ -176,7 +176,7 @@ async function handleUpdate(update, env) {
 const localHour = (timezone, date = new Date()) =>
   Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: 'numeric', hourCycle: 'h23' }).format(date));
 
-/** Hourly: starts a scheduled check if settings.json says this hour is inside the window. */
+/** Every half hour: starts a scheduled check if settings.json says this hour is inside the window. */
 async function runSchedule(env) {
   const file = await github(env, 'GET', `/contents/settings.json?ref=${BRANCH}`);
   const settings = JSON.parse(fromBase64(file.content));
@@ -195,8 +195,9 @@ export default {
     ctx.waitUntil(
       runSchedule(env).catch(async (error) => {
         console.error(error);
-        // Tell the owner, but once a day at most, not every hour while it stays broken.
-        if (new Date().getUTCHours() === 9) {
+        // Tell the owner, but once a day at most (the 9:05 UTC run), not every run while it stays broken.
+        const now = new Date();
+        if (now.getUTCHours() === 9 && now.getUTCMinutes() < 30) {
           await send(env, `❌ Автоперевірка не запустилась: ${esc(error.message)}`).catch(() => {});
         }
       })
