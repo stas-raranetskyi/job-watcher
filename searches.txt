@@ -7,3 +7,4 @@ https://jobs.dou.ua/vacancies/?category=Node.js
 https://talents.fintech-it.group/jobs?category=engineering
 https://www.linkedin.com/jobs/search/?f_TPR=r604800&f_WT=2&geoId=102264497&keywords=%22Front%20end%22&origin=JOB_SEARCH_PAGE_JOB_FILTER&refresh=true&sortBy=DD
 https://www.linkedin.com/jobs/search/?f_TPR=r604800&f_WT=2&geoId=102264497&keywords=%22Full%20stack%22&origin=JOB_SEARCH_PAGE_JOB_FILTER&refresh=true&sortBy=DD
+https://www.linkedin.com/jobs/search/?f_TPR=r604800&f_WT=2&geoId=102264497&keywords=%22Software%20developer%22&origin=JOB_SEARCH_PAGE_JOB_FILTER&refresh=true&sortBy=DD

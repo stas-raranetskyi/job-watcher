@@ -55,7 +55,9 @@
 - LinkedIn частіше обмежує запити з серверів GitHub, ніж із домашнього інтернету. Якщо LinkedIn
   не відповів, бот один раз про це напише, а наступні запуски спробують знову.
 - LinkedIn шукає неточно (на "Full stack" віддає й "Product Manager"), тому з LinkedIn бот бере лише вакансії,
-  у назві яких є front-end, full stack, React, Node, JavaScript, TypeScript або JS (`LINKEDIN_TITLE` у `core.mjs`).
+  у назві яких є front-end, full stack, React, Node, JavaScript, TypeScript або JS (`LINKEDIN_TITLE` у `core.mjs`),
+  а також загальні Software Engineer / Software Developer, якщо в назві немає іншої мови чи платформи
+  (Python, Java, C++, .NET, PHP, mobile тощо: `LINKEDIN_OTHER_STACK`).
 - LinkedIn не сортує гостьову видачу за датою, тож нові вакансії бувають на будь-якій сторінці. Якщо пошук
   читали менш ніж 20 годин тому, бот питає LinkedIn лише про останню добу (1–2 сторінки замість 10).
   Після довшої перерви він читає все вікно з `searches.txt` (тиждень), доки не прочитає без збою,

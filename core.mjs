@@ -28,8 +28,14 @@ const NARROW_WINDOW_S = 86_400;
 const NARROW_IF_READ_WITHIN_H = 20;
 const WIDE_TRIES = 3;
 // LinkedIn's guest search matches loosely ("Senior Product Manager" for "Full stack"): keep only
-// postings whose title names the stack.
+// postings whose title names the stack, or a generic title ("Senior Software Engineer") that names
+// no other language or platform ("Senior Python Software Engineer" is dropped).
 const LINKEDIN_TITLE = /front[\s-]?end|full[\s-]?stack|react|node|javascript|typescript|\bjs\b/i;
+const LINKEDIN_GENERIC_TITLE = /\bsoftware (engineer|developer)\b/i;
+const LINKEDIN_OTHER_STACK =
+  /python|\bjava\b|c\+\+|c#|\.net|golang|\bgo\b|kotlin|scala|elixir|php|ruby|rust|swift|wordpress|android|\bios\b|flutter|mobile|embedded|firmware|salesforce|\bsap\b|\bdata\b|\bml\b|\bqa\b|\btest|sdet/i;
+const wantedLinkedInTitle = (title) =>
+  LINKEDIN_TITLE.test(title) || (LINKEDIN_GENERIC_TITLE.test(title) && !LINKEDIN_OTHER_STACK.test(title));
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -181,7 +187,7 @@ const SITES = [
         jobs.push(...cards);
       }
       // Pages are counted (start=) before filtering, so the filter comes last.
-      const matching = jobs.filter((job) => LINKEDIN_TITLE.test(job.title));
+      const matching = jobs.filter((job) => wantedLinkedInTitle(job.title));
       context.dropped = jobs.length - matching.length;
       if (context.dropped) progress(`відкинуто за назвою: ${context.dropped} з ${jobs.length}`);
       return matching;
